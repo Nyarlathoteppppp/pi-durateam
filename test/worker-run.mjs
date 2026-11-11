@@ -68,6 +68,32 @@ scenario("creation-failure", async () => {
   }
 });
 
+scenario("refused-followup-salvage", async () => {
+  for (const durable of [false, true]) {
+    const w = worker(`salvage-${durable}`, durable);
+    w.session = session(w, Promise.withResolvers());
+    w.state = "error";
+    const findings = "Evidence found before interruption. ".repeat(10);
+    w.onEvent({ type: "message_end", message: { role: "assistant", stopReason: "toolUse", content: [{ type: "text", text: findings }] } });
+    w.onEvent({ type: "message_end", message: { role: "assistant", stopReason: "error", content: [] } });
+    w.job = durable ? await DurableJob.open(w.options, "previous") : new MemoryJob();
+    const begin = w.job.begin.bind(w.job);
+    w.job.begin = async () => { throw new Error("task creation failed"); };
+    try {
+      assert.equal(w.snapshot().salvagedText, findings);
+      await assert.rejects(w.followUp("next"), /task creation failed/);
+      assert.equal(w.state, "error");
+      assert.equal(w.snapshot().salvagedText, findings, "refused creation cannot discard the previous run's evidence");
+      w.job.begin = begin;
+      w.session.prompt = async () => { throw new Error("new run failed before finding anything"); };
+      await w.followUp("accepted");
+      await w.run;
+      assert.equal(w.state, "error");
+      assert.equal(w.snapshot().salvagedText, undefined, "an accepted new run does not inherit old findings");
+    } finally { w.dispose(); await w.job.forget(); }
+  }
+});
+
 scenario("cancel-creation-failure", async () => {
   for (const durable of [false, true]) {
     const w = worker(`cancel-creation-${durable}`, durable);

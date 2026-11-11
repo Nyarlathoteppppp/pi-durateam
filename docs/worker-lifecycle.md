@@ -47,7 +47,9 @@ Counts accumulate across follow-ups. `WorkerRun.budget` holds quotas and their c
 counters. A follow-up's explicit `maxTurns`/`maxToolCalls` stages a renewal only for that dimension after auth;
 omitted dimensions keep their boundary. The new task's initial snapshot persists `limits` and
 `budgetStart` atomically with task creation. Creation failure before prompting restores the prior
-budget/result. The live quota changes only when task creation succeeds (or its committed executor
+budget/result, including partial findings in `salvagedText`; accepted or cancelled follow-ups clear
+those findings so they cannot appear as evidence from the new run.
+The live quota changes only when task creation succeeds (or its committed executor
 starts first); cancellation during creation cannot write a provisional quota to the old task.
 Tools are reactivated from original grants only when the task executes. Old snapshots
 without `budgetStart` use zero origins. Recovery restores these counters, never renews them.

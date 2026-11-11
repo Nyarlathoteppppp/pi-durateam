@@ -123,6 +123,7 @@ try {
     const oldAt = "2020-01-01T00:00:00.000Z";
     Object.assign(worker, { state: "aborted", lastText: "old answer", saved: { savedTo: "/tmp/old.md", savedChars: 10 }, answerFlag: "partial",
       termination: { reason: "deadline", at: oldAt }, finishedAt: oldAt, error: "old diagnostic" });
+    worker.currentRun.salvage = "Previous findings. ".repeat(20);
     worker.onEvent({ type: "tool_execution_start", toolCallId: "prior-write", toolName: "write", args: { path: "old.txt" } });
     worker.onEvent({ type: "tool_execution_end", toolCallId: "prior-write", toolName: "write", isError: false, result: { content: [] } });
     try {
@@ -132,6 +133,7 @@ try {
       // Already while authentication is still pending.
       assert.deepEqual([worker.snapshot().savedTo, worker.snapshot().lastText], [undefined, ""], `durable=${durable}: at once`);
       assert.equal(worker.snapshot().touchedFiles, undefined, "cancellation during auth clears the previous receipt at once");
+      assert.equal(worker.snapshot().salvagedText, undefined, "cancellation belongs to the new run, not its predecessor's findings");
       assert.equal(worker.termination.reason, "caller_cancelled", "this cancellation belongs to the new run");
       assert.notEqual(worker.termination.at, oldAt);
       assert.notEqual(worker.finishedAt, oldAt);
@@ -160,7 +162,7 @@ try {
     }
   }
   // A follow_up refused at authentication never ran: the previous result stays as it was.
-  for (const durable of [false, true]) for (const state of ["done", "aborted"]) {
+  for (const durable of [false, true]) for (const state of ["done", "aborted", "error"]) {
     rt.getAuth = async () => { throw new Error("refresh failed"); };
     const options = { id: `refused-${state}-${durable}`, cwd: dir, model: "test/one", tools: [], durable, maxTurns: 5, maxDurationMs: 60000 };
     const worker = new PiWorker(options);
@@ -173,6 +175,8 @@ try {
     const termination = state === "aborted" ? { reason: "deadline", at: finishedAt } : undefined;
     Object.assign(worker, { state, lastText: "old answer", saved: { savedTo: "/tmp/old.md", savedChars: 10 }, answerFlag: "partial",
       finishedAt, termination });
+    worker.currentRun.salvage = "Earlier findings. ".repeat(20);
+    const salvageBefore = worker.snapshot().salvagedText;
     worker.onEvent({ type: "tool_execution_start", toolCallId: "prior-write", toolName: "write", args: { path: "old.txt" } });
     worker.onEvent({ type: "tool_execution_end", toolCallId: "prior-write", toolName: "write", isError: false, result: { content: [] } });
     try {
@@ -185,6 +189,7 @@ try {
         [state, "/tmp/old.md", state === "done" ? "partial" : undefined, "old answer"], `durable=${durable}`);
       assert.deepEqual([snap.touchedFiles, snap.editWriteCount], [["old.txt"], 1], "authentication refusal preserves the previous receipt");
       assert.deepEqual([snap.finishedAt, snap.termination], [finishedAt, termination], "refusal preserves the previous terminal metadata");
+      assert.equal(snap.salvagedText, salvageBefore, "authentication refusal preserves previous partial findings");
     } finally {
       worker.dispose();
       await job.forget();

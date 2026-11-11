@@ -198,13 +198,14 @@ export class PiWorker {
     this.saved = undefined;
   }
 
-  private newRun(preserveReceipt = false): WorkerRun {
+  private newRun(preserveResult = false): WorkerRun {
     this.currentRun.clearTimers();
     const run = new WorkerRun(this.currentRun.startedAt, { ...this.currentRun.budget });
     // A follow_up may be refused during authentication, leaving the previous result intact.
-    if (preserveReceipt) {
+    if (preserveResult) {
       run.touchedFiles = new Set(this.currentRun.touchedFiles);
       run.editWriteCount = this.currentRun.editWriteCount;
+      run.salvage = this.currentRun.salvage;
     }
     return this.currentRun = run;
   }
@@ -503,6 +504,7 @@ export class PiWorker {
       // From here this follow_up replaces the previous result, even if it is cancelled before Pi runs;
       // a follow_up refused above leaves that result as it was.
       this.clearResult();
+      run.salvage = undefined;
       run.touchedFiles.clear();
       run.editWriteCount = 0;
     }
@@ -606,6 +608,7 @@ export class PiWorker {
           run.startedAt = previousRun.startedAt;
           run.touchedFiles = new Set(previousRun.touchedFiles);
           run.editWriteCount = previousRun.editWriteCount;
+          run.salvage = previousRun.salvage;
           this.lastText = previousResult.text;
           this.answerFlag = previousResult.flag;
           this.saved = previousResult.saved;
@@ -1049,6 +1052,7 @@ export class PiWorker {
       throw new Error(`Session ${this.id} is already ${this.state}; there is nothing to abort.`);
     if (this.state === "starting") {
       this.clearResult();
+      run.salvage = undefined;
       run.touchedFiles.clear();
       run.editWriteCount = 0;
       this.termination = undefined;
