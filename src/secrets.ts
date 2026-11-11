@@ -8,7 +8,7 @@ const SENSITIVE_DIRS = [".codex", ".ssh", ".aws", ".gnupg", ".claude"] as const;
 const SENSITIVE_FILES = [
   [".grok", "auth.json"],
   [".pi", "agent", "auth.json"],
-  ["litellm-gateway", ".env"],
+  [".config", "ai-keys", ".env"],
 ] as const;
 
 /** The same secret rules must apply to files visited inside a recursive search. Empty with the guard off. */
