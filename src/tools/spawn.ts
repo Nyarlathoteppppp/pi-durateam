@@ -234,7 +234,7 @@ export function registerSpawn(server: McpServer): void {
       const snapshot = await runExecution(args, {
         signal: extra.signal,
         verbose,
-        onProgress: token ? async ({ state, turns }) => {
+        onProgress: token !== undefined ? async ({ state, turns }) => {
           await extra.sendNotification({
             method: "notifications/progress",
             params: { progressToken: token, progress: turns, message: `${state}, turn ${turns}` },

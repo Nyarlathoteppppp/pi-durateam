@@ -200,6 +200,31 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.equal(progressMessages.length, progressAtCancel, "MCP progress stops after cancellation");
 
+  // Zero is a valid MCP progress token, not an omitted token.
+  const zeroProgress = [];
+  const zeroNotified = Promise.withResolvers();
+  client.setNotificationHandler(ProgressNotificationSchema, (notification) => {
+    zeroProgress.push(notification.params);
+    zeroNotified.resolve(true);
+  });
+  const zeroCaller = new AbortController();
+  const zeroRun = client.callTool({ name: "run", arguments: {
+    cwd: dir, id: "zero-progress", prompt: "work", tools: [],
+  }, _meta: { progressToken: 0 } }, undefined, { signal: zeroCaller.signal });
+  const zeroRejected = assert.rejects(zeroRun, /abort/i);
+  let zeroTimeout;
+  try {
+    const received = await Promise.race([zeroNotified.promise,
+      new Promise((resolve) => { zeroTimeout = setTimeout(() => resolve(false), 1000); })]);
+    assert.equal(received, true, "numeric zero still requests progress notifications");
+    assert.deepEqual(zeroProgress[0], { progressToken: 0, progress: 1, message: "running, turn 1" });
+  } finally {
+    clearTimeout(zeroTimeout);
+    zeroCaller.abort();
+    await zeroRejected;
+    await core.waitForState("zero-progress", { timeoutMs: 1000, until: "settled" });
+  }
+
   // An already-cancelled caller still cancels a blocking run, preserving its reason.
   const caller = new AbortController();
   caller.abort();

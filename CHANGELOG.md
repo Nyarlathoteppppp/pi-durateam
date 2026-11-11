@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix: a follow-up refused during authentication or task creation preserves the previous run's partial findings; accepted or cancelled follow-ups do not inherit them.
+- Fix: `run` sends progress notifications for numeric token `0`, as required by the MCP token schema.
 - Fix: coordinator `delegate_get` retains `salvagedText` from failed or aborted children, so reading their report does not drop findings written before interruption. Their failure state remains unchanged.
 - Fix: durable sessions restore the checkpoint's model and thinking level after a provider fallback, including completed-history follow-ups and crash recovery. Reloading previously retried the original failed provider and reset the thinking level.
 - CI: add Pi 1.4.0 alongside the legacy SDK matrix.
