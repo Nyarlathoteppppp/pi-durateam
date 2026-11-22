@@ -1,3 +1,4 @@
+import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { dirname, isAbsolute } from "node:path";
 import { blockedSecretPath } from "./secrets.js";
@@ -34,7 +35,9 @@ export async function readTextFiles(paths: string[], field = "attachments") {
     const target = await realpath(path).catch(() => { throw new Error(`${field}: cannot read ${path}.`); });
     if (blockedSecretPath(path, dirname(path)) || blockedSecretPath(target, dirname(target)))
       throw new Error(`${field}: ${path} is a secret path and is never sent to a model.`);
-    const handle = await open(target, "r").catch(() => { throw new Error(`${field}: cannot read ${path}.`); });
+    // A FIFO has to open without waiting for a writer, so fstat can refuse it before task startup.
+    const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK)
+      .catch(() => { throw new Error(`${field}: cannot read ${path}.`); });
     let bytes: Buffer;
     try {
       const info = await handle.stat();

@@ -414,7 +414,7 @@ function until(watched: Watched[], mode: WaitUntil, timeoutMs: number, signal?: 
   const done = (): boolean => mode === "progress" ? watched.some(progressed)
     : mode === "settled" ? watched.some(settledNow)
     : watched.every(settledNow) || watched.some((w) => w.worker !== undefined && w.worker.questions.size > 0);
-  if (done() || signal?.aborted) return Promise.resolve();
+  if (!watched.length || done() || signal?.aborted) return Promise.resolve();
   return new Promise((resolve) => {
     let over = false;
     const finish = (): void => {

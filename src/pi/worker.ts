@@ -809,8 +809,8 @@ export class PiWorker {
       // A switch made as the deadline passes continues, within the grace period: returning now would
       // leave the session on a model this worker does not report.
       if (this.currentRun !== run || this.isStopped()) return false;
-      // The entry's own level, else the run's; either only if this model supports it.
-      const level = found.thinking ?? this.thinkingSpec;
+      // The entry's own level, else the current run's, including a previous fallback or recovery.
+      const level = found.thinking ?? this.thinking;
       try {
         assertThinkingSupported(next, level);
         if (level) session.setThinkingLevel(level);

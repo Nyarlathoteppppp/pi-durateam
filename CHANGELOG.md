@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fix: attachments and explicit resources reject named pipes, including symlinks to them, without waiting for a writer before the run's deadline exists.
+- Fix: consecutive provider fallbacks inherit the current thinking level, including a preceding fallback's override or a restored durable session, instead of reverting to the original launch level.
+- Fix: concurrent server starts serialize migrations of older durable catalogs and recheck their columns under the write lock, preventing duplicate-column startup failures while preserving stored sessions.
+- Fix: waiting on an empty set of delegates returns immediately in every wait mode; coordinator waits still include dispatches whose startup is pending.
+- Fix: `run` progress values increase on every notification even during a slow model turn, as MCP requires; the message still reports the actual turn and numeric token `0` remains supported.
+
 - Fix: a follow-up refused during authentication or task creation preserves the previous run's partial findings; accepted or cancelled follow-ups do not inherit them.
 - Fix: `run` sends progress notifications for numeric token `0`, as required by the MCP token schema.
 - Fix: coordinator `delegate_get` retains `salvagedText` from failed or aborted children, so reading their report does not drop findings written before interruption. Their failure state remains unchanged.

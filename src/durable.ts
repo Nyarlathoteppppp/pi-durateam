@@ -117,9 +117,20 @@ function db(): DatabaseSync {
   // finished_at is set while the current task is terminal and cleared by follow_up. Only finished
   // jobs are swept, and recovery claims only unfinished ones. Added after the first v2 catalogs.
   // snapshot holds the finished state, so any process can show it without loading the store.
-  const columns = new Set((opened.prepare("PRAGMA table_info(jobs)").all() as { name: string }[]).map((c) => c.name));
-  if (!columns.has("finished_at")) opened.exec("ALTER TABLE jobs ADD COLUMN finished_at INTEGER");
-  if (!columns.has("snapshot")) opened.exec("ALTER TABLE jobs ADD COLUMN snapshot TEXT");
+  const jobColumns = (): Set<string> =>
+    new Set((opened.prepare("PRAGMA table_info(jobs)").all() as { name: string }[]).map((c) => c.name));
+  const columns = jobColumns();
+  if (!columns.has("finished_at") || !columns.has("snapshot")) {
+    // Two hosts can open an old catalog together. Recheck after taking the write lock,
+    // otherwise both can see a missing column and the second ALTER fails at startup.
+    opened.exec("BEGIN IMMEDIATE");
+    try {
+      const current = jobColumns();
+      if (!current.has("finished_at")) opened.exec("ALTER TABLE jobs ADD COLUMN finished_at INTEGER");
+      if (!current.has("snapshot")) opened.exec("ALTER TABLE jobs ADD COLUMN snapshot TEXT");
+      opened.exec("COMMIT");
+    } catch (error) { opened.exec("ROLLBACK"); opened.close(); throw error; }
+  }
   // Session ids are unique per agent dir across every process. A pre-check alone races: two
   // processes could both find an id free and insert it under different job keys.
   try {

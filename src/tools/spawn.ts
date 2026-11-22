@@ -231,13 +231,15 @@ export function registerSpawn(server: McpServer): void {
       const args = { ...rest, coordinator: plan(coordinator) };
       // Progress notifications reset the MCP request timeout, which defaults to 60s.
       const token = extra?._meta?.progressToken;
+      let ticks = 0;
       const snapshot = await runExecution(args, {
         signal: extra.signal,
         verbose,
         onProgress: token !== undefined ? async ({ state, turns }) => {
           await extra.sendNotification({
             method: "notifications/progress",
-            params: { progressToken: token, progress: turns, message: `${state}, turn ${turns}` },
+            // A slow model turn can span several notifications; MCP requires each value to increase.
+            params: { progressToken: token, progress: ++ticks, message: `${state}, turn ${turns}` },
           });
         } : undefined,
       });
