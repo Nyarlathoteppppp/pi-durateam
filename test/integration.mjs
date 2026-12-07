@@ -34,6 +34,22 @@ const client = new Client({ name: "offline-integration", version: "1" });
 try {
   const agentDir = join(dir, "agent");
   await mkdir(agentDir);
+  // JSON.parse errors can include part of a credential. Exercise the actual MCP responses.
+  await writeFile(join(agentDir, "models.json"), '{"providers":{"demo":{"apiKey":CANARY_SECRET}}}');
+  const broken = new Client({ name: "invalid-model-config", version: "1" });
+  try {
+    await broken.connect(new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"],
+      env: { PI_OFFLINE: "1", PI_CODING_AGENT_DIR: agentDir, PI_DELEGATE_STATE_DIR: join(dir, "broken-state") } }));
+    for (const [name, args] of [["init", {}], ["models", { filter: "demo/" }],
+      ["spawn", { cwd: dir, model: "demo/one", prompt: "test" }]]) {
+      const result = await broken.callTool({ name, arguments: args });
+      const text = result.content[0].text;
+      assert.doesNotMatch(text, /CANARY|apiKey/, name);
+      assert.match(text, /models\.json/, name);
+      if (name === "models") assert.equal(JSON.parse(text).count, 0);
+      else assert.equal(result.isError, true, name);
+    }
+  } finally { await broken.close(); }
   await writeFile(join(agentDir, "settings.json"), JSON.stringify({
     defaultProvider: "test", defaultModel: "one", defaultThinkingLevel: "off", enabledModels: ["test/*"],
   }));

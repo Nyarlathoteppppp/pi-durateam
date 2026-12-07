@@ -460,6 +460,10 @@ every started member prompts `wait` to collect its result; the top-level `nextAc
 
 ## Picking a model per call
 
+If Pi cannot load `models.json`, `models` returns a `warning` alongside any available models.
+Check the file locally and reconnect the bridge after fixing it. Parser errors can contain
+credentials, so the bridge omits the raw diagnostic.
+
 `models` returns `thinkingLevels`: for each listed model that reasons, the levels it accepts
 (a model absent from it accepts only `off`). A `thinking` level the model does not accept is
 refused with that list, never silently clamped.
@@ -619,7 +623,12 @@ process. This checks the awaited event-callback contract used by the tool execut
 
 ### Task recovery
 
-The bridge uses Pi 1.0's `@earendil-works/pi-durable` with a custom SDK task. It preserves
+**Upgrading from Pi Durable 1.0.0** — Stop the bridge hosts and back up the
+`durable/v2` directory under your state directory before switching them together.
+Pi Durable 1.8.0 migrates each job's `session.sqlite` to schema 3 on first open.
+The bridge catalog stays at v2. To roll back, restore the backup with the hosts stopped.
+
+The bridge uses `@earendil-works/pi-durable` with a custom SDK task. It preserves
 the existing AgentSession model configuration, extensions, tools, and secret-path guard.
 Each significant agent event commits one atomic checkpoint containing the full SDK session
 entries, worker status, completed tool results, and queued steering instructions.
@@ -790,6 +799,10 @@ codemode, and tool-search factories are loaded. Unselected servers are not conne
 Server entries come from the Pi agent directory's `mcp.json`. Delegates use Pi's saved
 project trust: an untrusted project's `.pi/mcp.json` and `.pi/settings.json` are ignored
 at admission and runtime. Disabled or unknown selections are rejected.
+
+With Pi 1.8.0+, a selected server can set `"protocol": "2026-07-28"` in `mcp.json`
+to use stateless MCP. Omit it for Pi's automatic negotiation. This setting applies
+to the delegate's connection to that server.
 
 Authorize exact tool names in the bridge's environment, then request them in `tools`:
 

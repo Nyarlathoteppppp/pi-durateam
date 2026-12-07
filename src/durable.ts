@@ -42,12 +42,15 @@ export interface Checkpoint {
   steering: string[];
   recoveryInput?: { text: string; steeringCount: number };
 }
+// Store the tiny current pointer as a full value and drop the fork seed when consumed.
 const CurrentTask = defineDoc<{ taskId: number | null }>({
   kind: "pi-delegate.current-task", version: 1, scope: "session", initial: () => ({ taskId: null }),
+  checkpointWhen: () => true,
 });
 type ForkSeedState = { checkpoint: JsonObject | null };
 const ForkSeed = defineDoc<ForkSeedState>({
   kind: "pi-delegate.fork-seed", version: 1, scope: "session", initial: () => ({ checkpoint: null }),
+  checkpointWhen: () => true,
 });
 interface Input { prompt: string; checkpoint: Checkpoint }
 export interface JobRecord { key: string; options: WorkerOptions; prompt: string }
@@ -476,8 +479,8 @@ export class DurableJob implements JobStore {
       if (!key && !isFork) catalog.prepare("INSERT INTO jobs (key, pid, agent_dir, options, prompt) VALUES (?, ?, ?, ?, ?)")
         .run(job.key, process.pid, AGENT_DIR, JSON.stringify(options), prompt);
       mkdirSync(directory, { recursive: true, mode: 0o700 });
-      // Pi Durable pins its own pi-ai, while the SDK runtime comes from the global Pi install, whose
-      // pi-ai may be newer (1.0.2 brands TranscriptContext). The types then differ, not the runtime:
+      // Pi Durable pins its own pi-ai, while the SDK runtime comes from the global Pi install.
+      // Their model types can differ across releases (e.g. branded TranscriptContext):
       // this Harness only stores our task's checkpoints and never runs its own model generations.
       const models = (await getRuntime()) as unknown as HarnessOptions["models"];
       job.harness = await Harness.open(await openNodeSqliteStorage(join(directory, "session.sqlite")),
@@ -542,11 +545,12 @@ export class DurableJob implements JobStore {
   async saved(): Promise<Checkpoint | undefined> {
     if (!this.taskId) return this.seed();
     const task = await this.harness.getTask(this.taskId, context);
+    // Harness shares frozen reads with its cache. Recovery repairs entries and tool calls in place.
     if (task?.state.status === "terminal" || task?.state.status === "completing") {
-      if (task.state.outcome.status === "completed") return task.state.outcome.result;
+      if (task.state.outcome.status === "completed") return structuredClone(task.state.outcome.result);
       throw new Error(`Durable task ended with ${task.state.outcome.status}`);
     }
-    return task && "checkpoint" in task.state ? task.state.checkpoint as unknown as Checkpoint : undefined;
+    return task && "checkpoint" in task.state ? structuredClone(task.state.checkpoint) as unknown as Checkpoint : undefined;
   }
 
   async begin(prompt: string, checkpoint: Checkpoint, execute: Execute, recover = false): Promise<{ done: Promise<Checkpoint> }> {

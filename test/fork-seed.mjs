@@ -15,7 +15,8 @@ const initial = { phase: "execute", entries: [{ type: "session", version: 3, id:
   timestamp: new Date().toISOString(), message: { role: "user", content: "INHERITED_HISTORY", timestamp: Date.now() } }],
   snapshot: { sessionId: options.id, cwd: dir, state: "starting", turns: 0 },
   inputStarted: false, results: {}, steering: [] };
-const seedDoc = defineDoc({ kind: "pi-delegate.fork-seed", version: 1, scope: "session", initial: () => ({ checkpoint: null }) });
+const seedDoc = defineDoc({ kind: "pi-delegate.fork-seed", version: 1, scope: "session",
+  initial: () => ({ checkpoint: null }), checkpointWhen: () => true });
 let job;
 try {
   job = await DurableJob.open(options, "fork prompt", undefined, initial);

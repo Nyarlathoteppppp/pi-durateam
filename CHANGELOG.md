@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Security: keep raw Pi model diagnostics out of MCP responses. Malformed `models.json` can expose parts of API keys in parser errors. `init`, `models` and failed model lookups now point to the configuration without quoting it.
+- Maintenance: test Pi 1.8.0 in CI and refresh the installation dependencies, including the MCP SDK and Zod. Runtime Pi still follows the local installation.
+- Upgrade: pin Pi Durable and Chord to 1.8.0. Recovery now copies frozen checkpoints before repairing interrupted calls. Back up `durable/v2` before upgrading because opening a job migrates its SQLite database. See [task recovery](docs/reference.md#task-recovery).
+
 - Fix: attachments and explicit resources reject named pipes, including symlinks to them, without waiting for a writer before the run's deadline exists.
 - Fix: consecutive provider fallbacks inherit the current thinking level, including a preceding fallback's override or a restored durable session, instead of reverting to the original launch level.
 - Fix: concurrent server starts serialize migrations of older durable catalogs and recheck their columns under the write lock, preventing duplicate-column startup failures while preserving stored sessions.

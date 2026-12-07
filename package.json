@@ -70,11 +70,11 @@
     "codex"
   ],
   "dependencies": {
-    "@earendil-works/chord": "1.0.0",
-    "@earendil-works/pi-coding-agent": "1.0.0",
-    "@earendil-works/pi-durable": "1.0.0",
-    "@modelcontextprotocol/sdk": "^1.30.0",
-    "zod": "^4.4.3"
+    "@earendil-works/chord": "1.8.0",
+    "@earendil-works/pi-coding-agent": "1.8.0",
+    "@earendil-works/pi-durable": "1.8.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
   },
   "types": "dist/index.d.ts",
   "devDependencies": {

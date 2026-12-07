@@ -22,7 +22,7 @@ export function registerModels(server: McpServer): void {
     },
     async ({ filter, cwd, offset = 0, limit = LIST_CAP }) => {
       // Same view as spawn: providers whose credentials fail are left out.
-      const { models: usable, failing } = await usableModels(cwd);
+      const { models: usable, failing, warning } = await usableModels(cwd);
       const all = usable.map((m) => m.ref);
       const hits = filter ? all.filter((s) => s.toLowerCase().includes(filter.toLowerCase())) : all;
       const models = hits.slice(offset, offset + limit);
@@ -37,6 +37,7 @@ export function registerModels(server: McpServer): void {
       return json({
         // What a spawn without `model` uses, and whether this server would allow it.
         defaultModel: canonical ?? "(none configured)",
+        ...(warning ? { warning } : {}),
         ...(canonical ? { defaultUsable: all.includes(canonical) } : {}),
         ...(Object.keys(failing).length ? { failingProviders: failing } : {}),
         count: hits.length,

@@ -167,10 +167,14 @@ export async function assertProviderReady(provider: string): Promise<void> {
       `Choose a model from another provider, or re-authenticate ${provider} in pi.`);
 }
 
-/**
- * Refuse to operate at all when pi is absent or unusable. A delegate server that
- * silently degrades is worse than one that will not start.
- */
+// Pi's raw diagnostics can quote JSON next to an API key. Keep file contents out of MCP.
+function runtimeWarning(error: string | undefined): string | undefined {
+  if (!error) return;
+  return error.includes("models.json")
+    ? "Pi could not load models.json. Check its syntax and schema, then reconnect the MCP server."
+    : "Pi reported a model runtime error. Check provider configuration with pi --list-models.";
+}
+
 export async function preflight(cwd?: string): Promise<Health> {
   if (!existsSync(AGENT_DIR))
     throw new Error(
@@ -179,8 +183,8 @@ export async function preflight(cwd?: string): Promise<Health> {
     );
 
   const rt = await getRuntime();
-  const runtimeError = rt.getError();
-  if (runtimeError) throw new Error(`pi's model runtime failed to load: ${runtimeError}`);
+  const runtimeError = runtimeWarning(rt.getError());
+  if (runtimeError) throw new Error(runtimeError);
 
   const available = await rt.getAvailable();
   if (available.length === 0)
@@ -228,8 +232,9 @@ async function withHealthyProviders(models: ScopedModel[]): Promise<{ models: Sc
 }
 
 /** The models a spawn could actually use right now: in scope and policy, with working credentials. */
-export async function usableModels(cwd?: string): Promise<{ models: ScopedModel[]; failing: Record<string, string> }> {
-  return withHealthyProviders(await scopedModels(cwd));
+export async function usableModels(cwd?: string) {
+  const available = await withHealthyProviders(await scopedModels(cwd));
+  return { ...available, warning: runtimeWarning((await getRuntime()).getError()) };
 }
 
 /**
@@ -249,8 +254,8 @@ export async function resolveModel(spec: string | undefined, cwd?: string): Prom
 
   if (!model)
     throw new Error(
-      `Model not found: ${spec}. Use "provider/modelId", e.g. "openrouter/stealth/ox-alpha". ` +
-        `Call the "models" tool to list what is available.`,
+      `Model not found: ${spec}. ` +
+        (runtimeWarning(rt.getError()) ?? 'Use "provider/modelId". Call the "models" tool to list what is available.'),
     );
 
   if (!inDelegateAllowlist(model.provider, model.id)) {

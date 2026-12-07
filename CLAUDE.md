@@ -1,15 +1,16 @@
-# 开发交接（更新于 2026-10-10）
+# 开发交接
 
 修改 Worker、取消或恢复逻辑前，先读 [生命周期与持久化时序](docs/worker-lifecycle.md)。其中列出了完成条件、SDK 事件顺序和对应测试。历史经过看 `CHANGELOG.md` 和 git 记录，这里只记当前状态和仍然有效的经验。
 
 ## 当前状态
 
-- 版本：GitHub release 到 v0.7.11；npm 停在 0.7.8，暂不发 npm。未发布的改动记在 `CHANGELOG.md` 的 Unreleased。
+- 发布版本分别用 `gh release view` 和 `npm view pi-durateam version` 核对。未发布的改动记在 `CHANGELOG.md` 的 Unreleased。
 - 结构：
   - `src/core.ts` 编排入口、批次和 fork；`src/registry.ts` 管并发、持有和恢复；`src/durable.ts` 管 Harness 检查点、catalog 和内核锁；`src/coordinator.ts` 是团队编排。
   - `src/pi/worker.ts` 是 PiWorker 的有状态核心（start、beginDurable、track、onEvent、abort、suspend）；`run.ts` 是单次运行的控制状态（WorkerRun）。
   - `session.ts` 构造 Pi 会话（资源加载器、扩展顺序、工具白名单）；`snapshot.ts` 是精简结果；`repair.ts` 修复检查点；`prompts.ts` 放最后一轮、收尾和 provider 拒绝文本。
-- 测试：`npm test` 跑 `test/offline.mjs`，65 组（输出 84 行 OK），约 4 分钟；单跑用 `node test/offline.mjs <组名>`。
+- `npm test` 做类型检查、构建并跑完整离线测试。单跑用 `npm run build && node test/offline.mjs <组名>`，组名见 `test/offline.mjs`。
+- 安装钩子将 SDK 链接到本机 Pi。升级后用 `init.pi.sdkVersion` 和 `init.pi.sdkPath` 核对实际加载版本，兼容性矩阵见 `.github/workflows/ci.yml`。
 
 ## 工作方式
 
