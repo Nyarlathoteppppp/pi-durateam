@@ -120,3 +120,17 @@ for(const tool of ["write","codemode","mcp__github__create_issue","mcp__serena__
 }
 assert.equal(coordinatorSchema.safeParse({tasks:[{prompt:"unknown server",mcpServers:["bridge"]}]}).success,false);
 console.log("  OK -> exact per-member MCP grants, server pairing, research union and host-policy enforcement");
+
+let selection;
+const routed = createCoordinatorTools(coordinatorSchema.parse({ prompt: "review", tasks: [
+  { model: "test/one", fallbackModels: [] }, { model: "test/two" },
+] }), process.cwd(), {
+  startBatch: async ({ tasks }) => {
+    selection = tasks;
+    return { started: 0, requested: 2, sessionIds: [], sessions: [] };
+  },
+});
+await routed[0].execute("dispatch", {});
+assert.deepEqual(selection[0].fallbackModels, [], "a pinned member cannot use the server fallback");
+assert.equal(selection[1].fallbackModels, undefined, "other members keep their configured policy");
+console.log("  OK -> coordinator passes each member's fallback policy through to the batch");

@@ -7,6 +7,7 @@ import {
   SettingsManager,
   type FileEntry,
   type InlineExtension,
+  type ModelRuntime,
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { AGENT_DIR, SECRET_GUARD } from "../config.js";
@@ -16,7 +17,7 @@ import type { PiThinkingLevel } from "../types.js";
 import { nativeMcpFactories } from "./native-mcp.js";
 import { repairEntries } from "./repair.js";
 import type { PreparedResources } from "./resources.js";
-import { getRuntime, type PiModel } from "./runtime.js";
+import type { PiModel } from "./runtime.js";
 import { createProtectedGrepTool } from "./search.js";
 import { delegateProjectTrusted } from "./trust.js";
 
@@ -71,6 +72,7 @@ export async function loadResources(spec: SessionSpec): Promise<SessionResources
 }
 
 export async function createSession(spec: SessionSpec, { resourceLoader, settingsManager }: SessionResources, start: {
+  runtime: ModelRuntime;
   model: PiModel | undefined;
   thinking: PiThinkingLevel | undefined;
   saved: Checkpoint | undefined;
@@ -80,7 +82,7 @@ export async function createSession(spec: SessionSpec, { resourceLoader, setting
   const { session } = await createAgentSession({
     cwd,
     settingsManager,
-    modelRuntime: await getRuntime(),
+    modelRuntime: start.runtime,
     model: start.model,
     thinkingLevel: start.thinking,
     // Dropping the inherited header lets the SDK create a new identity. Clone entries so

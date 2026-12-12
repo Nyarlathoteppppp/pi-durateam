@@ -51,6 +51,7 @@ export const coordinatorSchema = z.object({
     attachments: z.array(z.string()).optional().describe("Absolute text files appended to this member's prompt; replaces the plan's attachments, [] for none."),
     label: z.string().optional(),
     model: z.string().optional(),
+    fallbackModels: z.array(z.string()).optional().describe("This member's provider fallback list. Set [] to stay on the selected model. Independent of the coordinator's own list."),
     thinking: z.enum(["off", "minimal", "low", "medium", "high", "xhigh", "max"]).optional(),
     tools: z.array(z.enum(teamTools)).optional().describe("Exact read-only built-in or reviewed MCP tools; defaults to read/grep/find/ls. MCP tools also require their server in mcpServers and host permission."),
     mcpServers: z.array(z.enum(teamMcpServers)).optional().describe("Configured servers for this member only; selects connections, not tool grants. Not inherited from a fork or the coordinator."),

@@ -56,7 +56,9 @@ decides each difference. Agreement is still not proof.
 Omit `forkFrom` without a settled fact session. It can also be specified per child.
 Branches reuse that history, with fresh budgets; independent reviews may instead start
 without a shared opinionated transcript. Choose actual model IDs with `models`; each
-child can set `model`, `thinking`, `tools` and its own budgets. `research: true`
+child can set `model`, `thinking`, `tools` and its own budgets. To pin a member to one
+model, set its `model` and `fallbackModels: []` together. The coordinator’s own model
+and fallback list apply only to the coordinator. `research: true`
 adds the configured Exa search/fetch pair; `research: false` per task overrides the
 plan. Configure [Exa](../research.md) and grant both exact names in the server allowlist.
 It is off when omitted. `tools: []` with research enabled means Exa-only,

@@ -17,6 +17,7 @@ assert.deepEqual(parseFallback("antigravity/gemini-*"), { pattern: "antigravity/
 const dir = await mkdtemp(join(tmpdir(), "pi-delegate-fallback-"));
 const seen = [];
 let holdNextUp = false;
+let onDown;
 const heldUp = Promise.withResolvers();
 const server = (name, healthy) => createServer(async (req, res) => {
   let body = "";
@@ -24,6 +25,7 @@ const server = (name, healthy) => createServer(async (req, res) => {
   const request = JSON.parse(body);
   seen.push({ provider: name, messages: request.messages.length, tools: request.tools?.length ?? 0,
     text: JSON.stringify(request.messages.findLast((m) => m.role === "user")?.content) });
+  if (name === "down" && onDown) { const change = onDown; onDown = undefined; await change(); }
   if (!healthy) { res.writeHead(503, { "Content-Type": "application/json" }); return res.end('{"error":{"message":"gateway down"}}'); }
   if (holdNextUp) { holdNextUp = false; heldUp.resolve(); return; }
   res.writeHead(200, { "Content-Type": "text/event-stream" });
@@ -33,7 +35,7 @@ const server = (name, healthy) => createServer(async (req, res) => {
   emit({}, "stop");
   res.end("data: [DONE]\n\n");
 });
-const servers = { down: server("down", false), alsodown: server("alsodown", false), up: server("up", true) };
+const servers = { down: server("down", false), alsodown: server("alsodown", false), up: server("up", true), replacement: server("replacement", true) };
 for (const http of Object.values(servers)) await new Promise((resolve) => http.listen(0, "127.0.0.1", resolve));
 const model = (id) => ({ id, name: id, reasoning: true, input: ["text"], contextWindow: 16000, maxTokens: 512,
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } });
@@ -165,6 +167,15 @@ try {
   assert.equal(recovered.state, "done", recovered.error);
   assert.deepEqual(seen.map((s) => s.provider), ["up"], "crash recovery stays on the checkpoint's provider");
   assert.deepEqual([recovered.model, recovered.thinking], ["up/m1", "low"]);
+  // A live session must not combine its provider credentials with a reconfigured endpoint.
+  onDown = () => writeFile(join(agentDir, "models.json"), JSON.stringify({ providers: {
+    down: provider("down"), up: provider("replacement") } }));
+  const pinned = await recoveredHost("run", { cwd: dir, model: "down/m1", tools: [], prompt: "rotate",
+    maxTurns: 4, fallbackModels: ["up/m1"] });
+  assert.equal(pinned.lastText, "ANSWER FROM up", "an existing session keeps its original endpoint");
+  const fresh = await recoveredHost("run", { cwd: dir, model: "up/m1", tools: [], prompt: "new" });
+  assert.equal(fresh.lastText, "ANSWER FROM replacement", "new sessions pick up the changed endpoint");
+
   console.log("  OK -> provider failures continue on the next fallback model of another provider, in the same session");
 } finally {
   for (const client of clients) await client.close().catch(() => {});

@@ -460,9 +460,10 @@ every started member prompts `wait` to collect its result; the top-level `nextAc
 
 ## Picking a model per call
 
-If Pi cannot load `models.json`, `models` returns a `warning` alongside any available models.
-Check the file locally and reconnect the bridge after fixing it. Parser errors can contain
-credentials, so the bridge omits the raw diagnostic.
+The bridge shares a Pi runtime until `models.json` changes. The next lookup loads the
+updated catalog. Existing sessions keep their runtime. If Pi cannot load the file, `models`
+returns a `warning` alongside any available models. Fix the file and retry. Parser errors can
+contain credentials, so the bridge omits the raw diagnostic.
 
 `models` returns `thinkingLevels`: for each listed model that reasons, the levels it accepts
 (a model absent from it accepts only `off`). A `thinking` level the model does not accept is

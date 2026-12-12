@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Coordinator plans now accept `fallbackModels` per member. Set it to `[]` to keep a member on its selected model even when the server has a fallback.
+- Fix: new model lookups pick up edits to Pi’s `models.json` without restarting the bridge. Previously the scope could change while the catalog still listed the old models.
+
 - Security: keep raw Pi model diagnostics out of MCP responses. Malformed `models.json` can expose parts of API keys in parser errors. `init`, `models` and failed model lookups now point to the configuration without quoting it.
 - Maintenance: test Pi 1.8.0 in CI and refresh the installation dependencies, including the MCP SDK and Zod. Runtime Pi still follows the local installation.
 - Upgrade: pin Pi Durable and Chord to 1.8.0. Recovery now copies frozen checkpoints before repairing interrupted calls. Back up `durable/v2` before upgrading because opening a job migrates its SQLite database. See [task recovery](docs/reference.md#task-recovery).

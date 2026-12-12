@@ -31,6 +31,7 @@ import { prepareResources, type ResourceSelection, type PreparedResources } from
 import { WorkerRun, type FollowUpBudget, type RunBudget } from "./run.js";
 import { FALLBACK_PROMPT, FINALIZE_PROMPT, GRACE_PROMPT, LAST_TURN_PROMPT, PROVIDER_REFUSAL } from "./prompts.js";
 import { nestedResults, repairEntries } from "./repair.js";
+import { getRuntime } from "./runtime.js";
 import { createSession, loadResources, type SessionSpec } from "./session.js";
 import { compactSnapshot } from "./snapshot.js";
 
@@ -271,7 +272,9 @@ export class PiWorker {
     // the checkpoint. Restore that model before building the SDK session or checking auth.
     const modelRef = saved?.snapshot.model ?? this.modelSpec;
     const thinking = saved?.snapshot.thinking ?? this.thinkingSpec;
-    const model = await resolveModel(modelRef, this.cwd);
+    // Keep endpoints, credentials and fallback candidates on one catalog revision.
+    const runtime = await getRuntime();
+    const model = await resolveModel(modelRef, this.cwd, runtime);
     if (this.isStopped()) return this;
 
     assertThinkingSupported(model, thinking);
@@ -284,7 +287,7 @@ export class PiWorker {
     const resources = await loadResources(spec);
     if (this.isStopped()) return this;
 
-    const session = await createSession(spec, resources, { model, thinking, saved, seedEntries });
+    const session = await createSession(spec, resources, { runtime, model, thinking, saved, seedEntries });
     this.session = session;
     if (TOOL_CHOICE_NONE.length) this.forbidToolsWhenRemoved(session);
     if (DEADLINE_GRACE_MS > 0) this.blockToolsPastDeadline(session);
@@ -298,7 +301,7 @@ export class PiWorker {
     if (!model && chosen) {
       // SDK defaults must obey the same delegate policy as an explicit model.
       try {
-        await resolveModel(`${chosen.provider}/${chosen.id}`, this.cwd);
+        await resolveModel(`${chosen.provider}/${chosen.id}`, this.cwd, runtime);
         assertThinkingSupported(chosen, thinking);
       } catch (error) { session.dispose(); throw error; }
     }
@@ -307,7 +310,7 @@ export class PiWorker {
     // Stale or misspelt fallback entries are reported, not fatal: models change more often than config.
     const fallbacks = this.fallbackModels;
     if (fallbacks.length) {
-      const refs = (await scopedModels(this.cwd)).map((m) => m.ref);
+      const refs = (await scopedModels(this.cwd, runtime)).map((m) => m.ref);
       for (const pattern of fallbacks.map((e) => parseFallback(e).pattern).filter((p) => !refs.some((ref) => matchesModelPattern(p, ref))))
         this.notices.push({ type: "warning", at: new Date().toISOString(), message: `fallback ${pattern} matches no model in scope` });
     }
@@ -492,7 +495,7 @@ export class PiWorker {
     const overBudget = recover && (this.budgetTurns >= this.maxTurns || this.elapsedMs() >= this.maxDurationMs);
     const provider = this.model?.includes("/") ? this.model.slice(0, this.model.indexOf("/")) : undefined;
     if (!alreadyStopped && !answered && !overBudget && provider) {
-      try { await assertProviderReady(provider); }
+      try { await assertProviderReady(provider, this.session!.modelRuntime); }
       catch (error) { if (this.currentRun === run && !this.isStopped()) throw error; }
     }
     // Authentication may refresh OAuth over the network. An abort or shutdown received during
@@ -800,7 +803,7 @@ export class PiWorker {
     const failed = this.model ?? "";
     if (session.model) run.failedProviders.add(session.model.provider);
     for (;;) {
-      const found = await fallbackModel(this.fallbackModels, run.failedProviders, this.cwd).catch(() => undefined);
+      const found = await fallbackModel(this.fallbackModels, run.failedProviders, this.cwd, session.modelRuntime).catch(() => undefined);
       // Authentication can take until past the deadline; a run in its grace period does not fall back either.
       if (!found || this.currentRun !== run || this.isStopped() || run.pastDeadline) return false;
       const next = found.model;

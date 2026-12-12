@@ -1,3 +1,4 @@
+import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -119,9 +120,9 @@ export function assertThinkingSupported(model: ThinkingModel | undefined, thinki
  * Models the delegate can actually use: in scope AND backed by a provider that is
  * authenticated. A scoped model with no credentials is not usable, so it is not offered.
  */
-export async function scopedModels(cwd?: string): Promise<ScopedModel[]> {
+export async function scopedModels(cwd?: string, runtime?: ModelRuntime): Promise<ScopedModel[]> {
   const scope = modelScope(cwd);
-  const rt = await getRuntime();
+  const rt = runtime ?? await getRuntime();
   const available = await rt.getAvailable();
   return available
     .map((m) => ({ provider: m.provider, id: m.id, ref: `${m.provider}/${m.id}`, thinkingLevels: supportedThinkingLevels(m) }))
@@ -149,8 +150,7 @@ const AUTH_TIMEOUT_MS = 15_000;
  * Resolve a provider's credentials as a request would, refreshing OAuth tokens that would
  * expire mid-run. Returns the failure, if any. API keys are checked for presence, not validity.
  */
-async function providerProblem(provider: string): Promise<string | undefined> {
-  const rt = await getRuntime();
+async function providerProblem(provider: string, rt: ModelRuntime): Promise<string | undefined> {
   try {
     const auth = await rt.getAuth(provider, { minOAuthValidityMs: AUTH_VALIDITY_MS, signal: AbortSignal.timeout(AUTH_TIMEOUT_MS) });
     return auth ? undefined : "no credentials configured";
@@ -160,8 +160,8 @@ async function providerProblem(provider: string): Promise<string | undefined> {
 }
 
 /** Fail at spawn, before a session exists, rather than on the delegate's first model call. */
-export async function assertProviderReady(provider: string): Promise<void> {
-  const problem = await providerProblem(provider);
+export async function assertProviderReady(provider: string, runtime?: ModelRuntime): Promise<void> {
+  const problem = await providerProblem(provider, runtime ?? await getRuntime());
   if (problem)
     throw new Error(`Provider ${provider} is not usable right now: ${problem}. ` +
       `Choose a model from another provider, or re-authenticate ${provider} in pi.`);
@@ -171,7 +171,7 @@ export async function assertProviderReady(provider: string): Promise<void> {
 function runtimeWarning(error: string | undefined): string | undefined {
   if (!error) return;
   return error.includes("models.json")
-    ? "Pi could not load models.json. Check its syntax and schema, then reconnect the MCP server."
+    ? "Pi could not load models.json. Check its syntax and schema, then retry."
     : "Pi reported a model runtime error. Check provider configuration with pi --list-models.";
 }
 
@@ -194,7 +194,7 @@ export async function preflight(cwd?: string): Promise<Health> {
         `hosts launch servers with a stripped environment.`,
     );
 
-  const usable = await scopedModels(cwd);
+  const usable = await scopedModels(cwd, rt);
   if (usable.length === 0) {
     const scope = modelScope(cwd);
     throw new Error(
@@ -211,7 +211,7 @@ export async function preflight(cwd?: string): Promise<Health> {
         : "No usable model: pi reports authenticated providers but none carry a usable model.",
     );
   }
-  const healthy = await withHealthyProviders(usable);
+  const healthy = await withHealthyProviders(usable, rt);
   // Models exist, but every provider behind them failed to resolve credentials: nothing can run.
   if (healthy.models.length === 0)
     throw new Error("No usable model: the credentials of every provider in scope failed to resolve. " +
@@ -221,10 +221,10 @@ export async function preflight(cwd?: string): Promise<Health> {
 }
 
 /** Drop models of providers whose credentials fail to resolve, reporting why. */
-async function withHealthyProviders(models: ScopedModel[]): Promise<{ models: ScopedModel[]; failing: Record<string, string> }> {
+async function withHealthyProviders(models: ScopedModel[], rt: ModelRuntime): Promise<{ models: ScopedModel[]; failing: Record<string, string> }> {
   const failing: Record<string, string> = {};
   await Promise.all([...new Set(models.map((m) => m.provider))].map(async (provider) => {
-    const problem = await providerProblem(provider);
+    const problem = await providerProblem(provider, rt);
     if (problem) failing[provider] = problem;
   }));
   // hasOwn, not `in`: a provider named like an Object.prototype member must not count as failing.
@@ -233,8 +233,9 @@ async function withHealthyProviders(models: ScopedModel[]): Promise<{ models: Sc
 
 /** The models a spawn could actually use right now: in scope and policy, with working credentials. */
 export async function usableModels(cwd?: string) {
-  const available = await withHealthyProviders(await scopedModels(cwd));
-  return { ...available, warning: runtimeWarning((await getRuntime()).getError()) };
+  const rt = await getRuntime();
+  const available = await withHealthyProviders(await scopedModels(cwd, rt), rt);
+  return { ...available, warning: runtimeWarning(rt.getError()) };
 }
 
 /**
@@ -244,9 +245,9 @@ export async function usableModels(cwd?: string) {
  * Throws on a miss. pi silently falls back to the default model when handed
  * `undefined`, which is how you end up billing a model you never asked for.
  */
-export async function resolveModel(spec: string | undefined, cwd?: string): Promise<PiModel | undefined> {
+export async function resolveModel(spec: string | undefined, cwd?: string, runtime?: ModelRuntime): Promise<PiModel | undefined> {
   if (!spec) return undefined;
-  const rt = await getRuntime();
+  const rt = runtime ?? await getRuntime();
   const slash = spec.indexOf("/");
   let model: PiModel | undefined;
   if (slash > 0) model = rt.getModel(spec.slice(0, slash), spec.slice(slash + 1));
@@ -274,7 +275,7 @@ export async function resolveModel(spec: string | undefined, cwd?: string): Prom
 
   const scope = modelScope(cwd);
   if (!inScope(scope, model.provider, model.id)) {
-    const allowed = (await scopedModels(cwd)).map((m) => m.ref);
+    const allowed = (await scopedModels(cwd, rt)).map((m) => m.ref);
     throw new Error(
       `Model ${model.provider}/${model.id} is out of scope. Allowed here: ${allowed.join(", ")}. ` +
         `Widen it in pi's own settings (enabledModels, via /scoped-models) or set ` +
@@ -307,15 +308,15 @@ export function finishThinkingFor(entries: string[], ref: string): PiThinkingLev
  * credentials resolve, of a provider that has not failed this run (an outage or spent quota
  * usually takes the whole provider).
  */
-export async function fallbackModel(entries: string[], failedProviders: Set<string>, cwd?: string):
+export async function fallbackModel(entries: string[], failedProviders: Set<string>, cwd: string, rt: ModelRuntime):
   Promise<{ model: PiModel; thinking?: PiThinkingLevel } | undefined> {
-  const models = await scopedModels(cwd);
+  const models = await scopedModels(cwd, rt);
   for (const { pattern, thinking } of entries.map(parseFallback)) {
     for (const candidate of models.filter((m) => matchesModelPattern(pattern, m.ref))) {
       if (failedProviders.has(candidate.provider)) continue;
       try {
-        await assertProviderReady(candidate.provider);
-        const model = await resolveModel(candidate.ref, cwd);
+        await assertProviderReady(candidate.provider, rt);
+        const model = await resolveModel(candidate.ref, cwd, rt);
         if (model) return { model, ...(thinking ? { thinking } : {}) };
       } catch { /* this candidate is unusable now; try the next */ }
     }

@@ -47,6 +47,7 @@ try {
   registry = await import("../dist/registry.js");
   if (policy === "scope") {
     const { ProjectTrustStore } = await import("@earendil-works/pi-coding-agent");
+    const { getRuntime } = await import("../dist/pi/runtime.js");
     const { createSession, loadResources } = await import("../dist/pi/session.js");
     const trust = new ProjectTrustStore(agent);
     const projectSettings = join(dir, ".pi", "settings.json");
@@ -62,7 +63,7 @@ try {
       const resources = await loadResources(spec);
       assert.equal(resources.settingsManager.isProjectTrusted(), trusted);
       assert.equal(resources.resourceLoader.getAppendSystemPrompt().some((text) => text.includes("PROJECT_TRUST_MARKER")), trusted);
-      const session = await createSession(spec, resources, { model: undefined, thinking: undefined,
+      const session = await createSession(spec, resources, { runtime: await getRuntime(), model: undefined, thinking: undefined,
         saved: undefined, seedEntries: undefined });
       try {
         assert.equal(session.settingsManager, resources.settingsManager, "loader and session share settings");
