@@ -262,6 +262,8 @@ Pi refreshes again before each request, and Google's tokens last only an hour). 
 are listed under `failingProviders` with the reason and their models are not offered; `spawn`,
 `run` and `spawn_batch` refuse a model of such a provider before starting anything. API keys
 are checked for presence only, so a revoked key still surfaces on the first request.
+Credential checks report a failure category and omit the key command and raw OAuth response.
+An OAuth refresh failure alone does not establish when a subscription expires.
 
 ### Search
 
@@ -469,9 +471,9 @@ contain credentials, so the bridge omits the raw diagnostic.
 (a model absent from it accepts only `off`). A `thinking` level the model does not accept is
 refused with that list, never silently clamped.
 
-`model` on any call overrides `PI_DELEGATE_MODEL`. An unresolvable name is a hard error, never a
-silent fallback to the default model, because a silent fallback is how you end up billing a model
-you never asked for.
+`model` on any call overrides `PI_DELEGATE_MODEL`. A slash fixes the provider. If
+`vendor/model` disappears, the call fails even when a relay offers `relay/vendor/model`.
+Select the relay explicitly with its full name. Short IDs without slashes still work.
 
 Which names resolve is decided by pi's own `enabledModels` scope, which this server enforces
 rather than merely displays:
@@ -487,6 +489,9 @@ knowns-hub/claude-opus         -> ok      (custom provider, see below)
 that declaring a provider by hand is already an intent to use it. This is why the list can be
 much longer than `enabledModels`: three entries in the scope plus two custom providers can easily
 mean fifteen offered models. `init` says so explicitly in `models.scopeNote` when it applies.
+A scope exception requires the provider to be present both when the runtime loaded and
+when the model is selected. Adding a proxy cannot grant an old session access to the
+built-in endpoint it still knows under the same name.
 
 Two switches change that:
 

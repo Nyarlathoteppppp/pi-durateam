@@ -11,7 +11,7 @@ import {
   STRICT_SCOPE,
 } from "../config.js";
 import type { ModelScope, PiThinkingLevel } from "../types.js";
-import { getRuntime, type PiModel } from "./runtime.js";
+import { customProviderNames, getRuntime, type PiModel } from "./runtime.js";
 import { delegateProjectTrusted } from "./trust.js";
 
 function readJson(path: string): Record<string, unknown> | undefined {
@@ -30,17 +30,15 @@ function readJson(path: string): Record<string, unknown> | undefined {
  * Mirrors pi's settings precedence: trusted project `<cwd>/.pi/settings.json` overrides global.
  * An empty or missing enabledModels means no scoping, matching pi's own no-op default.
  */
-export function modelScope(cwd?: string): ModelScope | undefined {
+export function modelScope(cwd?: string, runtime?: ModelRuntime): ModelScope | undefined {
   if (IGNORE_SCOPE) return undefined;
   const global = readJson(join(AGENT_DIR, "settings.json"))?.enabledModels;
   const local = cwd && delegateProjectTrusted(cwd) ? readJson(join(cwd, ".pi", "settings.json"))?.enabledModels : undefined;
   const enabled = local ?? global;
   if (!Array.isArray(enabled) || enabled.length === 0) return undefined;
 
-  const providers = readJson(join(AGENT_DIR, "models.json"))?.providers;
-  const customProviders =
-    STRICT_SCOPE || !providers || typeof providers !== "object" ? [] : Object.keys(providers);
-  return { enabled: new Set(enabled as string[]), customProviders: new Set(customProviders) };
+  const customProviders = STRICT_SCOPE ? new Set<string>() : customProviderNames(runtime);
+  return { enabled: new Set(enabled as string[]), customProviders };
 }
 
 export function inScope(scope: ModelScope | undefined, provider: string, id: string): boolean {
@@ -121,8 +119,8 @@ export function assertThinkingSupported(model: ThinkingModel | undefined, thinki
  * authenticated. A scoped model with no credentials is not usable, so it is not offered.
  */
 export async function scopedModels(cwd?: string, runtime?: ModelRuntime): Promise<ScopedModel[]> {
-  const scope = modelScope(cwd);
   const rt = runtime ?? await getRuntime();
+  const scope = modelScope(cwd, rt);
   const available = await rt.getAvailable();
   return available
     .map((m) => ({ provider: m.provider, id: m.id, ref: `${m.provider}/${m.id}`, thinkingLevels: supportedThinkingLevels(m) }))
@@ -155,7 +153,13 @@ async function providerProblem(provider: string, rt: ModelRuntime): Promise<stri
     const auth = await rt.getAuth(provider, { minOAuthValidityMs: AUTH_VALIDITY_MS, signal: AbortSignal.timeout(AUTH_TIMEOUT_MS) });
     return auth ? undefined : "no credentials configured";
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    // Pi can include the full key command or an OAuth response in the error.
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("from shell command")) return "credential command failed";
+    if (message.includes("invalid_grant")) return "OAuth refresh failed (invalid_grant)";
+    if (message.includes("refresh failed")) return "OAuth refresh failed";
+    if (error instanceof Error && error.name === "TimeoutError") return "credential lookup timed out";
+    return "credential lookup failed";
   }
 }
 
@@ -249,9 +253,10 @@ export async function resolveModel(spec: string | undefined, cwd?: string, runti
   if (!spec) return undefined;
   const rt = runtime ?? await getRuntime();
   const slash = spec.indexOf("/");
-  let model: PiModel | undefined;
-  if (slash > 0) model = rt.getModel(spec.slice(0, slash), spec.slice(slash + 1));
-  model ??= rt.getModels().find((m) => m.id === spec);
+  // A removed provider/model can also be another provider's nested model ID.
+  const model = slash < 0
+    ? rt.getModels().find((m) => m.id === spec)
+    : rt.getModel(spec.slice(0, slash), spec.slice(slash + 1));
 
   if (!model)
     throw new Error(
@@ -273,7 +278,7 @@ export async function resolveModel(spec: string | undefined, cwd?: string, runti
     );
   }
 
-  const scope = modelScope(cwd);
+  const scope = modelScope(cwd, rt);
   if (!inScope(scope, model.provider, model.id)) {
     const allowed = (await scopedModels(cwd, rt)).map((m) => m.ref);
     throw new Error(

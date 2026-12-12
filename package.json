@@ -70,9 +70,9 @@
     "codex"
   ],
   "dependencies": {
-    "@earendil-works/chord": "1.8.0",
-    "@earendil-works/pi-coding-agent": "1.8.0",
-    "@earendil-works/pi-durable": "1.8.0",
+    "@earendil-works/chord": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-durable": "1.10.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^4.6.7"
   },

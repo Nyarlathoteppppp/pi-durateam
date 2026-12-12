@@ -87,8 +87,29 @@ try {
   const model = (provider) => ({ api: "openai-completions", baseUrl: `http://127.0.0.1:${http.address().port}/v1`,
     apiKey: "fake-key", models: [{ id: "one", name: "one", reasoning: false, input: ["text"], contextWindow: 16000,
       maxTokens: 512, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }] });
-  await writeFile(join(agentDir, "models.json"), JSON.stringify({ providers: { test: model("test"), broken: model("broken") } }));
 
+  // The only remaining copy of retired/one is a nested ID on another provider.
+  const relay = model("relay");
+  relay.models[0].id = "retired/one";
+  await writeFile(join(agentDir, "models.json"), JSON.stringify({ providers: {
+    relay, keycmd: { ...model("keycmd"), apiKey: "!false # PRIVATE_COMMAND_MARKER" }
+  } }));
+  const check = await connect({ PI_DELEGATE_MODEL: "retired/one" });
+  const catalog = await check.call("models", { cwd: directory });
+  assert.ok(catalog.models.includes("relay/retired/one"));
+  assert.equal(catalog.defaultUsable, false, "a missing provider must not select a different provider");
+  await assert.rejects(() => check.call("spawn", { cwd: directory, prompt: "x", tools: [],
+    model: "retired/one", fallbackModels: [] }), /Model not found/);
+  assert.equal(seen.length, 0);
+  for (const diagnostic of [check.init, catalog]) {
+    assert.match(diagnostic.failingProviders.keycmd, /command/i);
+    assert.doesNotMatch(JSON.stringify(diagnostic), /PRIVATE_COMMAND_MARKER/);
+  }
+  await assert.rejects(() => check.call("spawn", { cwd: directory, prompt: "x", tools: [], model: "keycmd/one" }),
+    error => /Provider keycmd is not usable/.test(error.message) && !error.message.includes("PRIVATE_COMMAND_MARKER"));
+  await close(check);
+
+  await writeFile(join(agentDir, "models.json"), JSON.stringify({ providers: { test: model("test"), broken: model("broken") } }));
   // 1. Compact status carries the last five calls with short arguments; verbose carries all.
   let host = await connect({ TEST_BROKEN_PROVIDER: "broken" });
   const started = await host.call("spawn", { cwd: directory, id: "many", prompt: "MANY_CALLS", tools: ["ls"], durable: false });
@@ -227,6 +248,7 @@ try {
 
   // 2. A provider whose credentials fail is reported by init, not offered, and refused at spawn.
   assert.match(host.init.failingProviders.broken, /OAuth refresh failed/);
+  assert.doesNotMatch(host.init.failingProviders.broken, /simulated/, "omit the raw OAuth response");
   assert.ok(!JSON.stringify(host.init.models).includes("broken/one"), "its models are not offered");
   await assert.rejects(() => host.call("spawn", { cwd: directory, id: "nope", prompt: "x", model: "broken/one", tools: [] }),
     /Provider broken is not usable right now/);

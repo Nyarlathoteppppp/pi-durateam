@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix: a missing `provider/model` now fails even when another provider lists the same string as a model ID. Adding a custom provider no longer opens the original built-in endpoint to existing sessions.
+- Security: provider checks omit raw credential commands and OAuth responses from MCP diagnostics.
+- Maintenance: pin the Pi SDK, Durable and Chord to 1.10.0 and add Pi 1.9.0 and 1.10.0 to CI. The bridge still links the locally installed SDK.
+
 - Coordinator plans now accept `fallbackModels` per member. Set it to `[]` to keep a member on its selected model even when the server has a fallback.
 - Fix: new model lookups pick up edits to Pi’s `models.json` without restarting the bridge. Previously the scope could change while the catalog still listed the old models.
 
