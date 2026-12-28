@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix: after the MCP host dies, an uncaught failure no longer turns into a 100% CPU write loop when the stderr pipe is broken; the diagnostic handlers absorb the broken sink instead of re-entering themselves, and shutdown also exits when suspending workers throws synchronously (#3).
+
 - Fix: a missing `provider/model` now fails even when another provider lists the same string as a model ID. Adding a custom provider no longer opens the original built-in endpoint to existing sessions.
 - Security: provider checks omit raw credential commands and OAuth responses from MCP diagnostics.
 - Maintenance: pin the Pi SDK, Durable and Chord to 1.10.0 and add Pi 1.9.0 and 1.10.0 to CI. The bridge still links the locally installed SDK.

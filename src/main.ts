@@ -7,23 +7,36 @@ import { cleanup } from "./statusline/state.js";
 
 const HOST_PID = process.ppid;
 
+// After the MCP host dies the stderr pipe can be broken. Without an error listener, a write
+// from the handlers below emits EPIPE as a new uncaught exception, the handler writes again,
+// and the nextTick loop starves the host watch and every signal handler (#3).
+process.stderr.on("error", () => {});
+const report = (line: string): void => {
+  if (process.stderr.destroyed || process.stderr.errored) return;
+  process.stderr.write(line);
+};
+
 // A misbehaving pi extension can fire a timer after its session is disposed and throw from
 // outside every await. Without this the whole server dies with it.
 process.on("uncaughtException", (err: unknown) => {
-  process.stderr.write(`[pi-delegate] uncaught: ${(err as Error)?.stack ?? String(err)}\n`);
+  report(`[pi-delegate] uncaught: ${(err as Error)?.stack ?? String(err)}\n`);
 });
 process.on("unhandledRejection", (err: unknown) => {
-  process.stderr.write(`[pi-delegate] unhandled rejection: ${(err as Error)?.stack ?? String(err)}\n`);
+  report(`[pi-delegate] unhandled rejection: ${(err as Error)?.stack ?? String(err)}\n`);
 });
 
 let stopping = false;
 async function shutdown(): Promise<void> {
   if (stopping) return;
   stopping = true;
-  await Promise.race([
-    suspendAll(),
-    new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
-  ]).catch(() => {});
+  try {
+    await Promise.race([
+      suspendAll(),
+      new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
+    ]);
+  } catch {
+    // A synchronous throw from suspendAll() must not skip the exit below (#3).
+  }
   process.exit(0);
 }
 
